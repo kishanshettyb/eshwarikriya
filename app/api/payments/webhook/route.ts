@@ -111,23 +111,25 @@ function getEventDetails(eventType: "offline" | "online") {
     };
 }
 
+
 async function sendWhatsAppNotification(details: {
     phone: string;
     customerName: string;
+    eventType: "offline" | "online";
 }): Promise<WhatsAppResult> {
     const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
     const accessToken = process.env.WHATSAPP_ACCESS_TOKEN;
-    const templateName = process.env.WHATSAPP_TEMPLATE_NAME;
-    const language =
-        process.env.WHATSAPP_TEMPLATE_LANGUAGE || "en";
     const apiVersion = process.env.WHATSAPP_GRAPH_API_VERSION;
 
-    if (
-        !phoneNumberId ||
-        !accessToken ||
-        !templateName ||
-        !apiVersion
-    ) {
+    const templateName =
+        details.eventType === "offline"
+            ? process.env.WHATSAPP_OFFLINE_SUCCESS_TEMPLATE
+            : process.env.WHATSAPP_ONLINE_SUCCESS_TEMPLATE;
+
+    const language =
+        process.env.WHATSAPP_TEMPLATE_LANGUAGE || "en";
+
+    if (!phoneNumberId || !accessToken || !apiVersion || !templateName) {
         throw new Error("Missing WhatsApp environment variables.");
     }
 
@@ -148,9 +150,7 @@ async function sendWhatsAppNotification(details: {
                 type: "template",
                 template: {
                     name: templateName,
-                    language: {
-                        code: language,
-                    },
+                    language: { code: language },
                     components: [
                         {
                             type: "body",
@@ -172,10 +172,8 @@ async function sendWhatsAppNotification(details: {
 
     if (!response.ok) {
         console.error("Meta WhatsApp API error:", result);
-
         throw new Error(
-            result.error?.message ||
-            "WhatsApp notification failed."
+            result.error?.message || "WhatsApp notification failed."
         );
     }
 
@@ -183,6 +181,7 @@ async function sendWhatsAppNotification(details: {
         messageId: result.messages?.[0]?.id ?? null,
     };
 }
+
 
 async function createReceiptPdf(details: {
     name: string;
