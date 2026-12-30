@@ -89,25 +89,22 @@ function formatWhatsAppPhone(phoneNumber: string): string {
 function getEventDetails(eventType: "offline" | "online") {
     if (eventType === "offline") {
         return {
-            title:
-                process.env.OFFLINE_EVENT_TITLE ||
-                "Offline Eshwari Kriya",
+            title: process.env.OFFLINE_EVENT_TITLE || "Offline Eshwari Kriya",
             date: "4–6 January 2027",
             time: "10:00 AM – 12:30 PM",
-            venue:
-                "I and You Being Together Foundation Administrative Office, Bengaluru",
+            venue: "I and You Being Together Foundation Administrative Office, Bengaluru",
             mode: "Offline",
+            mapLink: "https://maps.app.goo.gl/99HBaWzGdqu9iC5g6",
         };
     }
 
     return {
-        title:
-            process.env.ONLINE_EVENT_TITLE ||
-            "Online Eshwari Kriya",
+        title: process.env.ONLINE_EVENT_TITLE || "Online Eshwari Kriya",
         date: "8–10 January 2027",
         time: "Online sessions",
         venue: "Online",
         mode: "Online",
+        mapLink: null,
     };
 }
 
@@ -315,6 +312,8 @@ function createConfirmationEmail(details: {
     amount: string;
     paymentId: string;
     paymentDate: string;
+    eventType: "offline" | "online";
+    mapLink: string | null;
 }) {
     const {
         customerName,
@@ -327,14 +326,17 @@ function createConfirmationEmail(details: {
         amount,
         paymentId,
         paymentDate,
+        eventType,
+        mapLink,
     } = details;
 
     return `
 <div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:22px;background:#faf6ef;color:#222;border-radius:10px;line-height:1.6;">
 
   <h2 style="color:#b45309;margin-bottom:10px;">
-    Jai Gurudev, ${escapeHtml(customerName)}!
+    Jai Gurudev 
   </h2>
+  <p>Dear ${escapeHtml(customerName)},</p>
 
   <p>
     Thank you for registering for
@@ -366,6 +368,21 @@ function createConfirmationEmail(details: {
   <p><strong>Date:</strong> ${escapeHtml(eventDate)}</p>
   <p><strong>Time:</strong> ${escapeHtml(eventTime)}</p>
   <p><strong>Mode / Venue:</strong> ${escapeHtml(eventVenue)}</p>
+  ${eventType === "offline" && mapLink
+            ? `
+        <p>
+            <strong>Venue Map:</strong>
+            <a href="${escapeHtml(mapLink)}" target="_blank" rel="noopener noreferrer">
+                View Google Maps Location
+            </a>
+        </p>
+        `
+            : `
+        <p>
+            The Zoom link and further instructions will be shared shortly.
+        </p>
+        `
+        }
 
   <hr style="border:none;border-top:1px solid #e5e0d9;margin:18px 0;">
 
@@ -689,6 +706,7 @@ export async function POST(request: Request) {
                         const result = await sendWhatsAppNotification({
                             phone: registration.phone,
                             customerName: registration.name || "Customer",
+                            eventType: registration.event_type,
                         });
 
                         const { error: whatsappUpdateError } =
@@ -827,6 +845,8 @@ export async function POST(request: Request) {
                         amount,
                         paymentId: payment.id,
                         paymentDate,
+                        eventType: registration.event_type,
+                        mapLink: eventDetails.mapLink,
                     });
 
                     const emailPayload: Record<string, unknown> = {
