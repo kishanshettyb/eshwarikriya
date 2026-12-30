@@ -16,7 +16,7 @@ export const metadata: Metadata = {
     title: "Eshwari Kriya – Offline Program | Bengaluru",
     description:
       "Join us in Bengaluru from 4th–6th January 2027. Experience Eshwari Kriya and transform your lifestyle.",
-    url: "https://yourdomain.com/offline",
+    url: "https://eshwarisadhana.org/offline",
     siteName: "Eshwari Kriya",
     images: [
       {

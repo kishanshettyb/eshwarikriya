@@ -15,7 +15,7 @@ export const metadata: Metadata = {
     title: "Eshwari Kriya | Transform Your Life",
     description:
       "Experience a unique yogic technique for a holistic lifestyle.",
-    url: "https://yourdomain.com/",
+    url: "https://eshwarisadhana.org/",
     siteName: "Eshwari Kriya",
     images: [
       {
