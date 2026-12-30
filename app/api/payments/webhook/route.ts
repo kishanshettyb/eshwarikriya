@@ -392,7 +392,7 @@ export async function POST(request: Request) {
         );
     }
 
-    // 1. Verify Razorpay signature using the exact raw request body.
+    // 1. Verify Razorpay signature using the exact raw request body.updated
     const rawBody = await request.text();
     const signature = request.headers.get(
         "x-razorpay-signature"
