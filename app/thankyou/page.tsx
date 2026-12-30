@@ -1,9 +1,8 @@
 
-import { Button } from "@/components/ui/button";
+import { Suspense } from "react";
 import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { Separator } from '@/components/ui/separator'
-import Image from "next/image";
 
 type PageProps = {
 	searchParams: Promise<
@@ -25,7 +24,6 @@ async function getPaymentStatus(
 		return { verified: false };
 	}
 
-	// Expected format: esh-<registration UUID>
 	const match = referenceId.match(
 		/^esh-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i
 	);
@@ -70,14 +68,12 @@ async function getPaymentStatus(
 	}
 }
 
-export default async function ThankYouPage({
-	searchParams,
-}: PageProps) {
+// All request-specific and uncached work stays inside this component.
+async function PaymentResult({ searchParams }: PageProps) {
 	const params = await searchParams;
 
 	const getParam = (key: string) => {
 		const value = params[key];
-
 		return typeof value === "string" ? value : undefined;
 	};
 
@@ -109,8 +105,6 @@ export default async function ThankYouPage({
 	return (
 		<main className="flex min-h-screen w-full flex-col items-center justify-center px-4 py-12">
 			<div className="w-full max-w-lg text-center">
-
-				{/* Payment Successful */}
 
 				{payment.verified ? (
 					<>
@@ -152,22 +146,42 @@ export default async function ThankYouPage({
 									</p>
 								</div>
 							)}
-
-							<p className="border-t pt-3 text-xs text-muted-foreground">
-								Your payment receipt will be sent to your
-								registered email address.
-							</p>
 						</div>
 
-						<p className="mb-6 text-sm text-muted-foreground">
-							We look forward to welcoming you to Eshwari Kriya.
+						<div className="mb-8">
+							<h2 className="mb-5 text-center text-lg font-special font-semibold">
+								Your registration is confirmed.
+								<br />
+								Welcome to Eshwari Kriya!
+								<br />
+								Join our WhatsApp group for updates,
+								event information and community support.
+							</h2>
+
+							<Button
+								asChild
+								className="w-full bg-green-600 py-6 text-lg font-semibold text-white hover:bg-green-700"
+							>
+								<Link
+									href="https://chat.whatsapp.com/JX2T4dp9B7SESnWiiswJ4t?mode=wwt"
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									Join WhatsApp Group
+								</Link>
+							</Button>
+						</div>
+
+						<p className="text-sm text-muted-foreground">
+							Your payment receipt will be sent to your
+							registered email address.
 						</p>
 					</>
 				) : hasPaymentCallback &&
 					reportedStatus === "paid" ? (
 					<>
 						<div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-yellow-100 text-3xl text-yellow-700">
-							<span>⏳</span>
+							⏳
 						</div>
 
 						<h1 className="mb-3 text-3xl font-semibold lg:text-4xl font-special">
@@ -175,14 +189,13 @@ export default async function ThankYouPage({
 						</h1>
 
 						<p className="mb-6 text-muted-foreground">
-							Thank you for registering for Eshwari Kriya.
-							We have received the payment redirect and are
-							waiting for the payment confirmation from our
-							payment system.
+							Your payment redirect was received.
+							We are waiting for server-side payment
+							confirmation.
 						</p>
 
 						<p className="mb-8 text-sm text-muted-foreground">
-							Please allow a short time for confirmation.
+							Please wait and refresh this page shortly.
 							You do not need to make another payment.
 						</p>
 					</>
@@ -198,13 +211,13 @@ export default async function ThankYouPage({
 
 						<p className="mb-6 text-muted-foreground">
 							Your payment has not yet been confirmed.
-							If you have completed your payment, please
-							allow some time for verification.
+							If you have completed your payment,
+							please allow some time for verification.
 						</p>
 
 						<p className="mb-8 text-sm text-muted-foreground">
-							If you need assistance, please contact the
-							event organizers.
+							If you need assistance, please contact
+							the event organizers.
 						</p>
 					</>
 				)}
@@ -214,34 +227,23 @@ export default async function ThankYouPage({
 						Back to Home
 					</Link>
 				</Button>
-
-				<Separator />
-
-				{payment.verified &&
-					<>
-						<h2 className="text-center text-lg mt-5 font-special  font-semibold mb-10 opacity-100">
-							Your registration is {reportedStatus === "paid" ? "Confirmed" : "Processing"}. <br />Welcome to Eshawari Kriya! Join our WhatsApp group for updates, event access, and community support.
-						</h2>
-
-						<Button asChild className="w-full bg-green-600 py-6 text-lg font-semibold hover:bg-green-700">
-							<Link
-								href="https://chat.whatsapp.com/JX2T4dp9B7SESnWiiswJ4t?mode=wwt"
-								target="_blank"
-								rel="noopener noreferrer"
-							>
-								<Image
-									width={100}
-									height={100}
-									alt="WhatsApp"
-									src="/whatsapp.png"
-									className="h-[30px] w-[30px]"
-								/>
-								Join WhatsApp Group
-							</Link>
-						</Button>
-					</>
-				}
 			</div>
 		</main>
+	);
+}
+
+export default function ThankYouPage(props: PageProps) {
+	return (
+		<Suspense
+			fallback={
+				<main className="flex min-h-screen items-center justify-center px-4">
+					<p className="text-muted-foreground">
+						Verifying your payment. Please wait...
+					</p>
+				</main>
+			}
+		>
+			<PaymentResult searchParams={props.searchParams} />
+		</Suspense>
 	);
 }
