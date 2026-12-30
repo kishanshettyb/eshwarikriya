@@ -8,8 +8,25 @@ type RazorpayEntity = {
     id?: string;
     amount?: number;
     amount_paid?: number;
+    currency?: string;
     created_at?: number;
     status?: string;
+};
+
+type Registration = {
+    id: string;
+    name: string;
+    email: string;
+    phone: string;
+    event_type: "offline" | "online";
+    amount: number;
+    razorpay_payment_link_id: string;
+    razorpay_payment_id: string | null;
+    payment_status: string;
+    paid_at: string | null;
+    whatsapp_opt_in: boolean;
+    whatsapp_status: string;
+    receipt_email_status: string;
 };
 
 type WhatsAppResult = {
@@ -51,7 +68,6 @@ function formatPaymentDate(timestamp: number): string {
     });
 }
 
-// Convert an Indian 10-digit phone number to WhatsApp international format.
 function formatWhatsAppPhone(phoneNumber: string): string {
     let phone = phoneNumber.replace(/\D/g, "");
 
@@ -70,7 +86,31 @@ function formatWhatsAppPhone(phoneNumber: string): string {
     return phone;
 }
 
-// Send the approved WhatsApp template using Meta Cloud API.
+function getEventDetails(eventType: "offline" | "online") {
+    if (eventType === "offline") {
+        return {
+            title:
+                process.env.OFFLINE_EVENT_TITLE ||
+                "Offline Eshwari Kriya",
+            date: "4–6 January 2027",
+            time: "10:00 AM – 12:30 PM",
+            venue:
+                "I and You Being Together Foundation Administrative Office, Bengaluru",
+            mode: "Offline",
+        };
+    }
+
+    return {
+        title:
+            process.env.ONLINE_EVENT_TITLE ||
+            "Online Eshwari Kriya",
+        date: "8–10 January 2027",
+        time: "Online sessions",
+        venue: "Online",
+        mode: "Online",
+    };
+}
+
 async function sendWhatsAppNotification(details: {
     phone: string;
     customerName: string;
@@ -88,9 +128,7 @@ async function sendWhatsAppNotification(details: {
         !templateName ||
         !apiVersion
     ) {
-        throw new Error(
-            "Missing WhatsApp environment variables."
-        );
+        throw new Error("Missing WhatsApp environment variables.");
     }
 
     const phone = formatWhatsAppPhone(details.phone);
@@ -154,6 +192,10 @@ async function createReceiptPdf(details: {
     paymentId: string;
     paymentLinkId: string;
     paymentDate: string;
+    eventTitle: string;
+    eventDate: string;
+    eventTime: string;
+    eventVenue: string;
 }) {
     const pdf = await PDFDocument.create();
     const page = pdf.addPage([595, 842]);
@@ -164,7 +206,7 @@ async function createReceiptPdf(details: {
     const left = 55;
     let y = 770;
 
-    page.drawText("SRIKARI", {
+    page.drawText("ESH WARI KRIYA".replace(" ", ""), {
         x: left,
         y,
         size: 24,
@@ -199,6 +241,10 @@ async function createReceiptPdf(details: {
         ["Payment ID", details.paymentId],
         ["Payment Link ID", details.paymentLinkId],
         ["Payment date", details.paymentDate],
+        ["Event", details.eventTitle],
+        ["Event date", details.eventDate],
+        ["Event time", details.eventTime],
+        ["Mode", details.eventVenue],
         ["Payment status", "PAID"],
     ];
 
@@ -206,18 +252,18 @@ async function createReceiptPdf(details: {
         page.drawText(pdfText(label), {
             x: left,
             y,
-            size: 10,
+            size: 9,
             font: bold,
         });
 
         page.drawText(pdfText(value).slice(0, 90), {
             x: 190,
             y,
-            size: 10,
+            size: 9,
             font: regular,
         });
 
-        y -= 30;
+        y -= 25;
     }
 
     y -= 20;
@@ -235,7 +281,7 @@ async function createReceiptPdf(details: {
     y -= 16;
 
     page.drawText(
-        "Srikari registration. Please keep it for your records.",
+        "Eshwari Kriya registration. Please keep it for your records.",
         {
             x: left,
             y,
@@ -244,7 +290,7 @@ async function createReceiptPdf(details: {
         }
     );
 
-    y -= 45;
+    y -= 40;
 
     page.drawText(
         "This is a payment receipt, not a GST tax invoice.",
@@ -263,7 +309,10 @@ function createConfirmationEmail(details: {
     customerName: string;
     email: string;
     phone: string;
-    source: string;
+    eventTitle: string;
+    eventDate: string;
+    eventTime: string;
+    eventVenue: string;
     amount: string;
     paymentId: string;
     paymentDate: string;
@@ -272,7 +321,10 @@ function createConfirmationEmail(details: {
         customerName,
         email,
         phone,
-        source,
+        eventTitle,
+        eventDate,
+        eventTime,
+        eventVenue,
         amount,
         paymentId,
         paymentDate,
@@ -286,12 +338,14 @@ function createConfirmationEmail(details: {
   </h2>
 
   <p>
-    Thank you for registering for the <strong>SRIKARI</strong> event.
-    We're happy to have you with us for this joyful and divine gathering.
+    Thank you for registering for
+    <strong>${escapeHtml(eventTitle)}</strong>.
   </p>
 
   <div style="padding:16px;background:#fff;border:1px solid #e5e0d9;border-radius:8px;margin:20px 0;">
-    <h2 style="color:#15803d;margin:0 0 10px;">Payment Confirmed!</h2>
+    <h2 style="color:#15803d;margin:0 0 10px;">
+      Payment Confirmed!
+    </h2>
 
     <p>Your registration payment has been successfully received.</p>
 
@@ -304,35 +358,15 @@ function createConfirmationEmail(details: {
 
     <p style="font-size:13px;color:#555;">
       Your payment receipt is attached to this email as a PDF.
-      Please keep it for your records.
     </p>
   </div>
 
   <h3 style="color:#b45309;margin:18px 0 8px;">Event Details</h3>
 
-  <p style="margin:5px 0;"><strong>Date:</strong> 20th December 2026</p>
-  <p style="margin:5px 0;"><strong>Time:</strong> 9:00 AM – 1:00 PM <em>(followed by lunch)</em></p>
-
-  <p style="margin:12px 0 4px;"><strong>Venue:</strong></p>
-
-  <p style="margin:0;">
-    Telugu Vignana Samithi<br>
-    <em>(also known as Sri Krishnadevaraya Kalamandira)</em><br>
-    136, Sankey Road, Gayathri Devi Park Extension,<br>
-    Kodandarampura, Malleshwaram, Bengaluru – 560003
-  </p>
-
-  <p style="margin:12px 0;">
-    <strong>Location:</strong>
-    <a style="color:#b45309;" href="https://share.google/dsBLnUo9ZmbWlgFRo">
-      View on Google Maps
-    </a>
-  </p>
-
-  <p style="margin:14px 0;">
-    Please arrive and be seated by <strong>8:45 AM</strong>
-    so that we may begin the program promptly.
-  </p>
+  <p><strong>Event:</strong> ${escapeHtml(eventTitle)}</p>
+  <p><strong>Date:</strong> ${escapeHtml(eventDate)}</p>
+  <p><strong>Time:</strong> ${escapeHtml(eventTime)}</p>
+  <p><strong>Mode / Venue:</strong> ${escapeHtml(eventVenue)}</p>
 
   <hr style="border:none;border-top:1px solid #e5e0d9;margin:18px 0;">
 
@@ -341,26 +375,16 @@ function createConfirmationEmail(details: {
   <p style="font-size:14px;line-height:1.8;">
     <strong>Full Name:</strong> ${escapeHtml(customerName)}<br>
     <strong>Email:</strong> ${escapeHtml(email)}<br>
-    <strong>Phone:</strong> ${escapeHtml(phone)}<br>
-    <strong>Source:</strong> ${escapeHtml(source)}
+    <strong>Phone:</strong> ${escapeHtml(phone)}
   </p>
-
-  <hr style="border:none;border-top:1px solid #e5e0d9;margin:18px 0;">
 
   <p>
-    We look forward to being together in the divine vibrations of
-    <strong>SRIKARI</strong>.
-  </p>
-
-  <p style="margin-top:12px;">
-    <strong>Website:</strong>
-    <a style="color:#b45309;" href="https://srikari.org/">www.srikari.org</a>
+    We look forward to welcoming you to Eshwari Kriya.
   </p>
 
   <p style="margin-top:16px;color:#444;">
     With warm regards,<br>
-    <strong>Team I &amp; You Being Together Foundation</strong><br>
-    9900022506
+    <strong>Team I &amp; You Being Together Foundation</strong>
   </p>
 
   <p style="margin-top:16px;color:#444;font-weight:bold;">
@@ -371,6 +395,13 @@ function createConfirmationEmail(details: {
 `;
 }
 
+function jsonResponse(
+    body: Record<string, unknown>,
+    status = 200
+) {
+    return NextResponse.json(body, { status });
+}
+
 export async function POST(request: Request) {
     const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -379,29 +410,28 @@ export async function POST(request: Request) {
     const resendApiKey = process.env.RESEND_API_KEY;
     const fromEmail = process.env.RESEND_FROM_EMAIL;
     const adminEmail =
-        process.env.SRIKARI_ADMIN_EMAIL || "kishanqr@gmail.com";
+        process.env.ESHWARIKRIYA_ADMIN_EMAIL;
 
     if (!webhookSecret || !supabaseUrl || !serviceKey) {
-        console.error(
-            "Missing webhook/Supabase environment variables."
-        );
+        console.error("Missing webhook/Supabase environment variables.");
 
-        return NextResponse.json(
+        return jsonResponse(
             { error: "Server configuration error" },
-            { status: 500 }
+            500
         );
     }
 
-    // 1. Verify Razorpay signature using the exact raw request body.updated
+    // 1. Verify Razorpay signature using the exact raw body.
     const rawBody = await request.text();
+
     const signature = request.headers.get(
         "x-razorpay-signature"
     );
 
     if (!signature || !/^[a-f0-9]{64}$/i.test(signature)) {
-        return NextResponse.json(
+        return jsonResponse(
             { error: "Missing or invalid signature" },
-            { status: 400 }
+            400
         );
     }
 
@@ -419,9 +449,9 @@ export async function POST(request: Request) {
         received.length !== expected.length ||
         !timingSafeEqual(received, expected)
     ) {
-        return NextResponse.json(
+        return jsonResponse(
             { error: "Invalid signature" },
-            { status: 400 }
+            400
         );
     }
 
@@ -431,15 +461,16 @@ export async function POST(request: Request) {
     try {
         event = JSON.parse(rawBody);
     } catch {
-        return NextResponse.json(
-            { error: "Invalid JSON" },
-            { status: 400 }
-        );
+        return jsonResponse({ error: "Invalid JSON" }, 400);
     }
 
-    // Ignore events other than payment_link.paid.
+    // Ignore other events.
     if (event.event !== "payment_link.paid") {
-        return NextResponse.json({ received: true });
+        return jsonResponse({
+            received: true,
+            ignored: true,
+            event: event.event,
+        });
     }
 
     const paymentLink = event.payload?.payment_link?.entity as
@@ -451,37 +482,55 @@ export async function POST(request: Request) {
         | undefined;
 
     if (!paymentLink?.id) {
-        return NextResponse.json(
+        return jsonResponse(
             { error: "Missing payment link ID" },
-            { status: 400 }
+            400
         );
     }
 
-    // 3. Validate payment amount.
+    if (!payment?.id) {
+        console.error(
+            "Payment ID missing from payment_link.paid event.",
+            paymentLink.id
+        );
+
+        return jsonResponse(
+            { error: "Missing payment ID" },
+            500
+        );
+    }
+
+    // 3. Validate the payment amount and currency.
     const amountPaise = Number(
-        paymentLink.amount_paid ??
-        payment?.amount ??
-        paymentLink.amount
+        paymentLink.amount_paid ?? payment.amount
     );
 
     if (
         !Number.isSafeInteger(amountPaise) ||
         amountPaise <= 0
     ) {
-        console.error(
-            "Missing or invalid Razorpay payment amount.",
-            {
-                paymentLinkId: paymentLink.id,
-            }
-        );
+        console.error("Invalid payment amount.", {
+            paymentLinkId: paymentLink.id,
+            amountPaise,
+        });
 
-        return NextResponse.json(
+        return jsonResponse(
             { error: "Invalid payment amount" },
-            { status: 500 }
+            500
         );
     }
 
-    const paymentId = payment?.id ?? null;
+    const currency =
+        payment.currency || paymentLink.currency;
+
+    if (currency !== "INR") {
+        console.error("Unexpected payment currency:", currency);
+
+        return jsonResponse(
+            { error: "Unexpected payment currency" },
+            400
+        );
+    }
 
     const supabase = createClient(
         supabaseUrl,
@@ -495,379 +544,400 @@ export async function POST(request: Request) {
     );
 
     try {
-        // 4. Find the registration using the Razorpay payment link ID.
-        const { data: lead, error: findError } = await supabase
-            .from("leads_srikari")
-            .select(`
-                id,
-                name,
-                email,
-                phone,
-                website_type,
-                payment_link_id,
-                payment_id,
-                payment_status,
-                is_paid,
-                receipt_email_status
-            `)
-            .eq("payment_link_id", paymentLink.id)
-            .maybeSingle();
+        // 4. Find the Eshwari registration.
+        const { data: registration, error: findError } =
+            await supabase
+                .from("eshwarikriya_event_registrations")
+                .select(`
+          id,
+          name,
+          email,
+          phone,
+          event_type,
+          amount,
+          razorpay_payment_link_id,
+          razorpay_payment_id,
+          payment_status,
+          paid_at,
+          whatsapp_opt_in,
+          whatsapp_status,
+          receipt_email_status
+        `)
+                .eq("razorpay_payment_link_id", paymentLink.id)
+                .maybeSingle<Registration>();
 
         if (findError) {
-            console.error(
-                "Srikari lead lookup failed:",
-                findError
-            );
+            console.error("Eshwari registration lookup failed:", findError);
 
-            return NextResponse.json(
+            return jsonResponse(
                 { error: "Database lookup failed" },
-                { status: 500 }
+                500
             );
         }
 
-        if (!lead) {
+        if (!registration) {
             console.error(
-                "No registration matches payment link:",
+                "No Eshwari registration matches payment link:",
                 paymentLink.id
             );
 
-            return NextResponse.json(
+            return jsonResponse(
                 { error: "Registration not found" },
-                { status: 500 }
+                500
             );
         }
 
-        // 5. Save the confirmed payment BEFORE sending notifications.
-        const paymentUpdate: Record<string, unknown> = {
-            is_paid: true,
-            payment_status: "paid",
-            amount: amountPaise,
-        };
+        // 5. Never accept a payment for a different stored amount.
+        if (registration.amount !== amountPaise) {
+            console.error("Payment amount mismatch.", {
+                registrationId: registration.id,
+                expectedAmount: registration.amount,
+                receivedAmount: amountPaise,
+                paymentLinkId: paymentLink.id,
+            });
 
-        if (paymentId) {
-            paymentUpdate.payment_id = paymentId;
+            return jsonResponse(
+                { error: "Payment amount does not match registration" },
+                400
+            );
         }
 
+        if (registration.event_type !== "offline" &&
+            registration.event_type !== "online") {
+            return jsonResponse(
+                { error: "Invalid registration event type" },
+                500
+            );
+        }
+
+        // 6. Save payment BEFORE attempting any notifications.
+        // This is safe to run again for duplicate webhook deliveries.
+        const paidAt =
+            registration.paid_at ||
+            new Date().toISOString();
+
         const { error: paymentUpdateError } = await supabase
-            .from("leads_srikari")
-            .update(paymentUpdate)
-            .eq("id", lead.id);
+            .from("eshwarikriya_event_registrations")
+            .update({
+                payment_status: "paid",
+                razorpay_payment_id: payment.id,
+                paid_at: paidAt,
+            })
+            .eq("id", registration.id)
+            .eq("razorpay_payment_link_id", paymentLink.id);
 
         if (paymentUpdateError) {
             console.error(
-                "Payment status update failed:",
+                "Eshwari payment status update failed:",
                 paymentUpdateError
             );
 
-            return NextResponse.json(
+            return jsonResponse(
                 { error: "Payment status update failed" },
-                { status: 500 }
+                500
             );
         }
 
-        // 6. WhatsApp notification.
-        // This is independent of the receipt email.
-        // A WhatsApp failure will not stop the email process.
-        const staleWhatsAppBefore = new Date(
-            Date.now() - 10 * 60 * 1000
+        console.log(
+            "Eshwari payment confirmed:",
+            registration.id,
+            payment.id
+        );
+
+        // From this point onwards, notification errors must not
+        // reverse or change the paid status.
+
+        const now = new Date();
+        const staleBefore = new Date(
+            now.getTime() - 10 * 60 * 1000
         ).toISOString();
 
-        const { data: whatsappClaim, error: whatsappClaimError } =
-            await supabase
-                .from("leads_srikari")
-                .update({
-                    whatsapp_status: "sending",
-                    whatsapp_claimed_at: new Date().toISOString(),
-                })
-                .eq("id", lead.id)
-                .or(
-                    [
-                        "whatsapp_status.is.null",
-                        "whatsapp_status.eq.pending",
-                        "whatsapp_status.eq.failed",
-                        `and(whatsapp_status.eq.sending,whatsapp_claimed_at.lt.${staleWhatsAppBefore})`,
-                    ].join(",")
-                )
-                .select("id")
-                .maybeSingle();
+        let whatsappResult:
+            | "not_requested"
+            | "accepted"
+            | "failed"
+            | "already_processed"
+            | "claim_error" = "not_requested";
 
-        if (whatsappClaimError) {
-            console.error(
-                "WhatsApp claim failed:",
-                whatsappClaimError
-            );
-        } else if (whatsappClaim) {
+        // 7. WhatsApp: send only when explicit opt-in is true.
+        if (registration.whatsapp_opt_in === true) {
             try {
-                if (!lead.phone) {
-                    throw new Error(
-                        "Customer phone number is missing."
-                    );
-                }
+                const { data: whatsappClaim, error: claimError } =
+                    await supabase
+                        .from("eshwarikriya_event_registrations")
+                        .update({
+                            whatsapp_status: "sending",
+                            whatsapp_claimed_at: now.toISOString(),
+                        })
+                        .eq("id", registration.id)
+                        .or(
+                            [
+                                "whatsapp_status.eq.pending",
+                                "whatsapp_status.eq.failed",
+                                `and(whatsapp_status.eq.sending,whatsapp_claimed_at.lt.${staleBefore})`,
+                            ].join(",")
+                        )
+                        .select("id")
+                        .maybeSingle();
 
-                const whatsappResult =
-                    await sendWhatsAppNotification({
-                        phone: lead.phone,
-                        customerName: lead.name || "Customer",
+                if (claimError) {
+                    console.error("WhatsApp claim failed:", claimError);
+                    whatsappResult = "claim_error";
+                } else if (!whatsappClaim) {
+                    whatsappResult = "already_processed";
+                } else {
+                    try {
+                        const result = await sendWhatsAppNotification({
+                            phone: registration.phone,
+                            customerName: registration.name || "Customer",
+                        });
+
+                        const { error: whatsappUpdateError } =
+                            await supabase
+                                .from("eshwarikriya_event_registrations")
+                                .update({
+                                    whatsapp_status: "accepted",
+                                    whatsapp_sent_at: new Date().toISOString(),
+                                    whatsapp_claimed_at: null,
+                                    whatsapp_message_id: result.messageId,
+                                })
+                                .eq("id", registration.id)
+                                .eq("whatsapp_status", "sending");
+
+                        if (whatsappUpdateError) {
+                            console.error(
+                                "WhatsApp accepted but DB update failed:",
+                                whatsappUpdateError
+                            );
+                        }
+
+                        whatsappResult = "accepted";
+                    } catch (error) {
+                        console.error("WhatsApp notification failed:", error);
+
+                        const { error: failedUpdateError } =
+                            await supabase
+                                .from("eshwarikriya_event_registrations")
+                                .update({
+                                    whatsapp_status: "failed",
+                                    whatsapp_claimed_at: null,
+                                })
+                                .eq("id", registration.id)
+                                .eq("whatsapp_status", "sending");
+
+                        if (failedUpdateError) {
+                            console.error(
+                                "WhatsApp failure status update failed:",
+                                failedUpdateError
+                            );
+                        }
+
+                        whatsappResult = "failed";
+                    }
+                }
+            } catch (error) {
+                console.error("WhatsApp processing error:", error);
+                whatsappResult = "claim_error";
+            }
+        }
+
+        // 8. Claim receipt email independently.
+        let receiptEmailResult:
+            | "sent"
+            | "failed"
+            | "already_processed"
+            | "claim_error" = "already_processed";
+
+        try {
+            const { data: emailClaim, error: emailClaimError } =
+                await supabase
+                    .from("eshwarikriya_event_registrations")
+                    .update({
+                        receipt_email_status: "sending",
+                        receipt_email_claimed_at: new Date().toISOString(),
+                    })
+                    .eq("id", registration.id)
+                    .or(
+                        [
+                            "receipt_email_status.eq.pending",
+                            "receipt_email_status.eq.failed",
+                            `and(receipt_email_status.eq.sending,receipt_email_claimed_at.lt.${staleBefore})`,
+                        ].join(",")
+                    )
+                    .select("id")
+                    .maybeSingle();
+
+            if (emailClaimError) {
+                console.error(
+                    "Receipt email claim failed:",
+                    emailClaimError
+                );
+
+                receiptEmailResult = "claim_error";
+            } else if (emailClaim) {
+                try {
+                    if (!resendApiKey || !fromEmail) {
+                        throw new Error(
+                            "Resend environment variables are missing."
+                        );
+                    }
+
+                    if (!registration.email) {
+                        throw new Error(
+                            "Customer email is missing."
+                        );
+                    }
+
+                    const amount = formatINR(amountPaise);
+
+                    const timestamp =
+                        payment.created_at ??
+                        event.created_at ??
+                        Math.floor(Date.now() / 1000);
+
+                    const paymentDate = formatPaymentDate(timestamp);
+                    const eventDetails = getEventDetails(
+                        registration.event_type
+                    );
+
+                    const customerName = registration.name || "Customer";
+                    const phone = registration.phone || "Not specified";
+
+                    const pdfBytes = await createReceiptPdf({
+                        name: customerName,
+                        email: registration.email,
+                        phone,
+                        amount,
+                        paymentId: payment.id,
+                        paymentLinkId: paymentLink.id,
+                        paymentDate,
+                        eventTitle: eventDetails.title,
+                        eventDate: eventDetails.date,
+                        eventTime: eventDetails.time,
+                        eventVenue: eventDetails.venue,
                     });
 
-                // Meta accepted the message request.
-                // This does not confirm actual delivery to the recipient.
-                const { error: whatsappUpdateError } =
-                    await supabase
-                        .from("leads_srikari")
-                        .update({
-                            whatsapp_status: "accepted",
-                            whatsapp_sent_at: new Date().toISOString(),
-                            whatsapp_claimed_at: null,
-                            whatsapp_message_id:
-                                whatsappResult.messageId,
-                        })
-                        .eq("id", lead.id)
-                        .eq("whatsapp_status", "sending");
+                    const html = createConfirmationEmail({
+                        customerName,
+                        email: registration.email,
+                        phone,
+                        eventTitle: eventDetails.title,
+                        eventDate: eventDetails.date,
+                        eventTime: eventDetails.time,
+                        eventVenue: eventDetails.venue,
+                        amount,
+                        paymentId: payment.id,
+                        paymentDate,
+                    });
 
-                if (whatsappUpdateError) {
-                    console.error(
-                        "WhatsApp accepted but status update failed:",
-                        whatsappUpdateError
-                    );
-                }
-            } catch (whatsappError) {
-                console.error(
-                    "WhatsApp notification failed:",
-                    whatsappError
-                );
-
-                const { error: failedWhatsAppUpdateError } =
-                    await supabase
-                        .from("leads_srikari")
-                        .update({
-                            whatsapp_status: "failed",
-                            whatsapp_claimed_at: null,
-                        })
-                        .eq("id", lead.id)
-                        .eq("whatsapp_status", "sending");
-
-                if (failedWhatsAppUpdateError) {
-                    console.error(
-                        "Failed to update WhatsApp status:",
-                        failedWhatsAppUpdateError
-                    );
-                }
-            }
-        }
-
-        // 7. Atomically claim receipt email delivery.
-        // Reclaim a stale sending claim after 10 minutes.
-        const staleBefore = new Date(
-            Date.now() - 10 * 60 * 1000
-        ).toISOString();
-
-        const { data: claim, error: claimError } = await supabase
-            .from("leads_srikari")
-            .update({
-                receipt_email_status: "sending",
-                receipt_email_claimed_at: new Date().toISOString(),
-            })
-            .eq("id", lead.id)
-            .or(
-                [
-                    "receipt_email_status.is.null",
-                    "receipt_email_status.eq.pending",
-                    "receipt_email_status.eq.failed",
-                    `and(receipt_email_status.eq.sending,receipt_email_claimed_at.lt.${staleBefore})`,
-                ].join(",")
-            )
-            .select("id")
-            .maybeSingle();
-
-        if (claimError) {
-            console.error(
-                "Receipt email claim failed:",
-                claimError
-            );
-
-            return NextResponse.json(
-                { error: "Receipt email claim failed" },
-                { status: 500 }
-            );
-        }
-
-        if (!claim) {
-            // Email was already claimed or sent.
-            // Payment and WhatsApp processing have already happened.
-            return NextResponse.json({
-                received: true,
-                paymentStatus: "paid",
-                whatsappStatus: "processed",
-                receiptSkipped: true,
-            });
-        }
-
-        // 8. Generate and send receipt email.
-        try {
-            if (!resendApiKey || !fromEmail) {
-                throw new Error(
-                    "Resend environment variables are missing."
-                );
-            }
-
-            if (!lead.email) {
-                throw new Error(
-                    "Customer email is missing from the registration."
-                );
-            }
-
-            if (!paymentId) {
-                throw new Error(
-                    "Payment ID is missing from the Razorpay event."
-                );
-            }
-
-            const amount = formatINR(amountPaise);
-
-            const timestamp =
-                payment?.created_at ??
-                event.created_at ??
-                Math.floor(Date.now() / 1000);
-
-            const paymentDate = formatPaymentDate(timestamp);
-            const customerName = lead.name || "Customer";
-            const phone = lead.phone || "Not specified";
-            const source = lead.website_type || "Not specified";
-
-            // Generate PDF receipt.
-            const pdfBytes = await createReceiptPdf({
-                name: customerName,
-                email: lead.email,
-                phone,
-                amount,
-                paymentId,
-                paymentLinkId: paymentLink.id,
-                paymentDate,
-            });
-
-            const html = createConfirmationEmail({
-                customerName,
-                email: lead.email,
-                phone,
-                source,
-                amount,
-                paymentId,
-                paymentDate,
-            });
-
-            // Send confirmation email through Resend.
-            const emailResponse = await fetch(
-                "https://api.resend.com/emails",
-                {
-                    method: "POST",
-                    headers: {
-                        Authorization: `Bearer ${resendApiKey}`,
-                        "Content-Type": "application/json",
-                        "Idempotency-Key": `srikari-receipt-${paymentLink.id}`,
-                    },
-                    body: JSON.stringify({
+                    const emailPayload: Record<string, unknown> = {
                         from: fromEmail,
-                        to: [lead.email],
-                        bcc: [adminEmail],
-                        subject:
-                            "SRIKARI Payment Confirmed | Jai Gurudev",
+                        to: [registration.email],
+                        subject: `${eventDetails.title} | Payment Confirmed`,
                         html,
                         attachments: [
                             {
-                                filename: `Srikari-Payment-Receipt-${paymentId}.pdf`,
+                                filename: `Eshwari-Kriya-Receipt-${payment.id}.pdf`,
                                 content: pdfBytes.toString("base64"),
                             },
                         ],
-                    }),
-                    cache: "no-store",
+                    };
+
+                    if (adminEmail) {
+                        emailPayload.bcc = [adminEmail];
+                    }
+
+                    const emailResponse = await fetch(
+                        "https://api.resend.com/emails",
+                        {
+                            method: "POST",
+                            headers: {
+                                Authorization: `Bearer ${resendApiKey}`,
+                                "Content-Type": "application/json",
+                                "Idempotency-Key": `eshwari-receipt-${paymentLink.id}`,
+                            },
+                            body: JSON.stringify(emailPayload),
+                            cache: "no-store",
+                        }
+                    );
+
+                    const emailResult = await emailResponse.json();
+
+                    if (!emailResponse.ok) {
+                        console.error("Resend API error:", emailResult);
+
+                        throw new Error(
+                            emailResult.message ||
+                            "Resend failed to send the receipt."
+                        );
+                    }
+
+                    const { error: sentUpdateError } = await supabase
+                        .from("eshwarikriya_event_registrations")
+                        .update({
+                            receipt_email_status: "sent",
+                            receipt_email_sent_at: new Date().toISOString(),
+                            receipt_email_claimed_at: null,
+                        })
+                        .eq("id", registration.id)
+                        .eq("receipt_email_status", "sending");
+
+                    if (sentUpdateError) {
+                        console.error(
+                            "Receipt accepted but status update failed:",
+                            sentUpdateError
+                        );
+                    }
+
+                    receiptEmailResult = "sent";
+                } catch (emailError) {
+                    console.error(
+                        "Eshwari receipt email failed:",
+                        emailError
+                    );
+
+                    const { error: failedUpdateError } = await supabase
+                        .from("eshwarikriya_event_registrations")
+                        .update({
+                            receipt_email_status: "failed",
+                            receipt_email_claimed_at: null,
+                        })
+                        .eq("id", registration.id)
+                        .eq("receipt_email_status", "sending");
+
+                    if (failedUpdateError) {
+                        console.error(
+                            "Receipt email failure status update failed:",
+                            failedUpdateError
+                        );
+                    }
+
+                    receiptEmailResult = "failed";
                 }
-            );
-
-            const emailResult = await emailResponse.json();
-
-            if (!emailResponse.ok) {
-                console.error(
-                    "Resend receipt email failed:",
-                    emailResult
-                );
-
-                throw new Error(
-                    "Resend failed to send the receipt."
-                );
+            } else {
+                receiptEmailResult = "already_processed";
             }
-
-            // 9. Save email status.
-            const { error: sentUpdateError } = await supabase
-                .from("leads_srikari")
-                .update({
-                    receipt_email_status: "sent",
-                    receipt_email_sent_at: new Date().toISOString(),
-                    receipt_email_claimed_at: null,
-                })
-                .eq("id", lead.id)
-                .eq("receipt_email_status", "sending");
-
-            if (sentUpdateError) {
-                console.error(
-                    "Email accepted but receipt status update failed:",
-                    sentUpdateError
-                );
-
-                return NextResponse.json({
-                    received: true,
-                    paymentStatus: "paid",
-                    whatsappStatus: "processed",
-                    receiptEmail: "accepted",
-                    statusUpdateWarning: true,
-                });
-            }
-
-            return NextResponse.json({
-                received: true,
-                paymentStatus: "paid",
-                whatsappStatus: "processed",
-                receiptEmail: "sent",
-                emailId: emailResult.id,
-            });
-        } catch (emailError) {
-            console.error(
-                "Srikari receipt processing failed:",
-                emailError
-            );
-
-            const { error: failedUpdateError } = await supabase
-                .from("leads_srikari")
-                .update({
-                    receipt_email_status: "failed",
-                    receipt_email_claimed_at: null,
-                })
-                .eq("id", lead.id)
-                .eq("receipt_email_status", "sending");
-
-            if (failedUpdateError) {
-                console.error(
-                    "Failed to update receipt email status:",
-                    failedUpdateError
-                );
-            }
-
-            return NextResponse.json(
-                {
-                    error: "Receipt email failed; webhook retry may be attempted",
-                },
-                { status: 500 }
-            );
+        } catch (error) {
+            console.error("Receipt email processing error:", error);
+            receiptEmailResult = "claim_error";
         }
-    } catch (error) {
-        console.error(
-            "Srikari webhook processing error:",
-            error
-        );
 
-        return NextResponse.json(
+        // Payment is already saved as PAID.
+        // Return success even if notifications fail.
+        return jsonResponse({
+            received: true,
+            paymentStatus: "paid",
+            registrationId: registration.id,
+            paymentId: payment.id,
+            whatsapp: whatsappResult,
+            receiptEmail: receiptEmailResult,
+        });
+    } catch (error) {
+        console.error("Eshwari webhook processing error:", error);
+
+        return jsonResponse(
             { error: "Webhook processing failed" },
-            { status: 500 }
+            500
         );
     }
 }
